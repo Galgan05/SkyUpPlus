@@ -674,11 +674,6 @@ public class SUPConfig extends Config {
         public DungeonMap dungeonMap = new DungeonMap();
 
         @Expose
-        @ConfigOption(name = "Widoczniejsze Pojemniki", desc = "Zmienia teksturę pojemników w dungeonach na bardziej rzucającą się w oczy")
-        @ConfigEditorBoolean
-        public boolean highlightContainers = true;
-
-        @Expose
         @ConfigOption(name = "Graj Dźwięk Dungeonu", desc = "Dodaje dźwięk zakończenia cooldownu dungeonu")
         @ConfigEditorBoolean
         public boolean playDungeonSound = true;
