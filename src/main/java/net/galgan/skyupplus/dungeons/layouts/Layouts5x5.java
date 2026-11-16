@@ -11,7 +11,6 @@ import static net.galgan.skyupplus.dungeons.layouts.RoomData.*;
 public final class Layouts5x5 {
 
     public static final Map<String, RoomType> ROOMS = Map.ofEntries(
-            // Entrance in the middle of the left wall (tile 3 of 5)
             room("START", "L3")
     );
 

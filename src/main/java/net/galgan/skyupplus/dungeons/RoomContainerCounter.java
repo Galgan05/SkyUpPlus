@@ -15,17 +15,16 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
-// Counts the chests, barrels and pots left in each room
 public final class RoomContainerCounter {
 
-    // Containers only exist between these heights
     private static final int MIN_Y = 0;
     private static final int MAX_Y = 32;
 
-    private static final int RECOUNT_TICKS = 10;     // the room you're in: every 0.5 s
-    private static final int ALL_ROOMS_TICKS = 100;  // every other room: once per 5 s
-    private static final int TRUST_DISTANCE = 80;    // only rooms this close are fully loaded
+    private static final int RECOUNT_TICKS = 10;
+    private static final int ALL_ROOMS_TICKS = 100;
+    private static final int NEARBY_BUFFER = 16;
 
     public record Counts(int chests, int barrels, int pots) {
         public int total() {
@@ -33,7 +32,6 @@ public final class RoomContainerCounter {
         }
     }
 
-    // A room's area in world blocks
     private record Box(int minX, int minZ, int maxX, int maxZ) {
         boolean contains(int x, int z) {
             return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
@@ -43,11 +41,8 @@ public final class RoomContainerCounter {
     private static DungeonGrid.Room currentRoom;
     private static Counts currentCounts;
     private static int ticksUntilRecount;
-
-    // Where the slow sweep over all rooms continues next tick
     private static int nextRoomIndex;
 
-    // Last counts of every room, keyed by its anchor cell (stays the same when the grid is rebuilt)
     private static final Map<DungeonGrid.Cell, Counts> KNOWN = new HashMap<>();
 
     private RoomContainerCounter() {}
@@ -68,13 +63,13 @@ public final class RoomContainerCounter {
         return KNOWN.get(room.anchor());
     }
 
+    // --- TICK ---
     private static void tick(Minecraft mc) {
         if (!shouldRun(mc)) {
             currentRoom = null;
             currentCounts = null;
             KNOWN.clear();
 
-            // Learned room codes only belong to this dungeon
             if (mc.level == null || !SignScanner.isInDungeon(mc.level)) {
                 LearnedRooms.clear();
             }
@@ -83,7 +78,15 @@ public final class RoomContainerCounter {
 
         DungeonGrid grid = DungeonGrid.current();
         countSomeRooms(mc, grid);
-        countCurrentRoom(mc, grid);
+        updateCurrentRoom(mc, grid);
+
+        ticksUntilRecount--;
+        if (ticksUntilRecount > 0) {
+            return;
+        }
+
+        ticksUntilRecount = RECOUNT_TICKS;
+        countNearbyRooms(mc, grid);
     }
 
     private static boolean shouldRun(Minecraft mc) {
@@ -99,7 +102,7 @@ public final class RoomContainerCounter {
         return SUPConfig.get().dungeons.dungeonMap.dungeonMapToggle;
     }
 
-    // Counts a few rooms per tick, so every room gets counted within ALL_ROOMS_TICKS without lagging
+    // --- COUNTING ROOMS ---
     private static void countSomeRooms(Minecraft mc, DungeonGrid grid) {
         List<DungeonGrid.Room> rooms = grid.rooms();
         if (rooms.isEmpty()) {
@@ -120,45 +123,53 @@ public final class RoomContainerCounter {
                 continue;
             }
 
-            Box box = boxOf(grid, room);
-            if (isCloseEnough(box, mc.player.getX(), mc.player.getZ()) && allChunksLoaded(mc.level, box)) {
-                KNOWN.put(room.anchor(), count(mc.level, box));
+            Counts counts = count(mc.level, boxOf(grid, room));
+            if (counts.total() > 0) {
+                KNOWN.put(room.anchor(), counts);
             }
         }
     }
 
-    private static void countCurrentRoom(Minecraft mc, DungeonGrid grid) {
+    private static void updateCurrentRoom(Minecraft mc, DungeonGrid grid) {
         DungeonGrid.Room roomNow = grid.roomAtWorld(mc.player.getX(), mc.player.getZ());
-
-        if (roomNow == null || roomNow.isStart()) {
-            currentRoom = null;
-            currentCounts = null;
-            return;
+        if (roomNow != null && roomNow.isStart()) {
+            roomNow = null;
         }
 
-        // Walked into another room: count it right away
-        if (!roomNow.equals(currentRoom)) {
+        if (!Objects.equals(roomNow, currentRoom)) {
             currentRoom = roomNow;
+            currentCounts = null;
             ticksUntilRecount = 0;
-        }
-
-        ticksUntilRecount--;
-        if (ticksUntilRecount > 0) {
-            return;
-        }
-
-        ticksUntilRecount = RECOUNT_TICKS;
-        Box box = boxOf(grid, currentRoom);
-        currentCounts = count(mc.level, box);
-        KNOWN.put(currentRoom.anchor(), currentCounts);
-
-        // Trust what we see. Waits for every chunk, so a half-loaded room isn't remembered with too few containers.
-        if (allChunksLoaded(mc.level, box)) {
-            LearnedRooms.learn(currentRoom.label(), currentRoom.number(), countSpawners(box), currentCounts);
         }
     }
 
-    // Spawners seen so far inside the room, active or cleared
+    private static void countNearbyRooms(Minecraft mc, DungeonGrid grid) {
+        double playerX = mc.player.getX();
+        double playerZ = mc.player.getZ();
+
+        for (DungeonGrid.Room room : grid.rooms()) {
+            if (room.isStart()) {
+                continue;
+            }
+
+            Box box = boxOf(grid, room);
+            if (!isNear(box, playerX, playerZ)) {
+                continue;
+            }
+
+            Counts counts = count(mc.level, box);
+
+            if (room.equals(currentRoom)) {
+                currentCounts = counts;
+                LearnedRooms.learn(room.label(), room.number(), countSpawners(box));
+            }
+
+            if (allChunksLoaded(mc.level, box)) {
+                KNOWN.put(room.anchor(), counts);
+            }
+        }
+    }
+
     private static int countSpawners(Box box) {
         int spawners = 0;
 
@@ -171,6 +182,7 @@ public final class RoomContainerCounter {
         return spawners;
     }
 
+    // --- ROOM AREA ---
     private static Box boxOf(DungeonGrid grid, DungeonGrid.Room room) {
         int minX = Integer.MAX_VALUE;
         int minZ = Integer.MAX_VALUE;
@@ -190,15 +202,11 @@ public final class RoomContainerCounter {
         return new Box(minX, minZ, maxX, maxZ);
     }
 
-    // True if the whole room is within TRUST_DISTANCE blocks of the player on both axes
-    private static boolean isCloseEnough(Box box, double playerX, double playerZ) {
-        double farthestX = Math.max(Math.abs(box.minX() - playerX), Math.abs(box.maxX() + 1 - playerX));
-        double farthestZ = Math.max(Math.abs(box.minZ() - playerZ), Math.abs(box.maxZ() + 1 - playerZ));
-
-        return farthestX <= TRUST_DISTANCE && farthestZ <= TRUST_DISTANCE;
+    private static boolean isNear(Box box, double playerX, double playerZ) {
+        return playerX >= box.minX() - NEARBY_BUFFER && playerX <= box.maxX() + 1 + NEARBY_BUFFER
+                && playerZ >= box.minZ() - NEARBY_BUFFER && playerZ <= box.maxZ() + 1 + NEARBY_BUFFER;
     }
 
-    // ">> 4" turns a block coordinate into a chunk coordinate
     private static boolean allChunksLoaded(ClientLevel level, Box box) {
         for (int chunkX = box.minX() >> 4; chunkX <= box.maxX() >> 4; chunkX++) {
             for (int chunkZ = box.minZ() >> 4; chunkZ <= box.maxZ() >> 4; chunkZ++) {
@@ -211,6 +219,7 @@ public final class RoomContainerCounter {
         return true;
     }
 
+    // --- CONTAINERS ---
     private static Counts count(ClientLevel level, Box box) {
         int chests = 0;
         int barrels = 0;
@@ -218,7 +227,6 @@ public final class RoomContainerCounter {
 
         for (int chunkX = box.minX() >> 4; chunkX <= box.maxX() >> 4; chunkX++) {
             for (int chunkZ = box.minZ() >> 4; chunkZ <= box.maxZ() >> 4; chunkZ++) {
-                // Returns an empty chunk if it isn't loaded
                 LevelChunk chunk = level.getChunk(chunkX, chunkZ);
 
                 for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
@@ -231,7 +239,6 @@ public final class RoomContainerCounter {
                         continue;
                     }
 
-                    // Trapped chests count as chests, and each half of a double chest counts
                     switch (blockEntity) {
                         case ChestBlockEntity itemStacks -> chests++;
                         case BarrelBlockEntity itemStacks -> barrels++;

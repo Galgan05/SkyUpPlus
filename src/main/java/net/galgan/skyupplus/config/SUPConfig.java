@@ -127,7 +127,7 @@ public class SUPConfig extends Config {
 
     @Expose
     @Category(name = "Czat i Dźwięki", desc = "Czat i Dźwięki")
-    public Chat chat = new Chat();
+    public ChatAndSound chatAndSound = new ChatAndSound();
 
     @Expose
     @Category(name = "Automatyzacja", desc = "Automatyzacja")
@@ -206,6 +206,7 @@ public class SUPConfig extends Config {
     }
 
     // --- SCOREBOARD ---
+
     public static class Scoreboard {
         @Expose
         @ConfigOption(name = "Customowy Scoreboard", desc = "Zamienia domyślny scoreboard na nowy, zajmujący mniej miejsca")
@@ -225,12 +226,17 @@ public class SUPConfig extends Config {
         public boolean shortenNumbers = true;
 
         @Expose
-        @ConfigOption(name = "Wybór Statystyk", desc = "Wybierz, które statystyki mają się wyświetlać na scoreboardzie")
+        @ConfigOption(name = "Zwykły", desc = "Wybierz, które statystyki mają się wyświetlać na zwykłym scoreboardzie")
         @Accordion
-        public ScoreboardLines scoreboardLines = new ScoreboardLines();
+        public ScoreboardNormal scoreboardNormal = new ScoreboardNormal();
+
+        @Expose
+        @ConfigOption(name = "Dungeony", desc = "Wybierz, które statystyki mają się wyświetlać na dungeonowym scoreboardzie")
+        @Accordion
+        public ScoreboardDungeon scoreboardDungeon = new ScoreboardDungeon();
     }
 
-    public static class ScoreboardLines {
+    public static class ScoreboardNormal {
         @Expose
         @ConfigOption(name = "Portfel", desc = "Wyświetla na scoreboardzie wartość portfela")
         @ConfigEditorBoolean
@@ -277,9 +283,51 @@ public class SUPConfig extends Config {
         public boolean cooldowns = true;
     }
 
+    public static class ScoreboardDungeon {
+        @Expose
+        @ConfigOption(name = "Portfel", desc = "Wyświetla na scoreboardzie wartość portfela")
+        @ConfigEditorBoolean
+        public boolean balance = true;
+
+        @Expose
+        @ConfigOption(name = "Punkty DNG", desc = "Wyświetla na scoreboardzie ilość punktów dng")
+        @ConfigEditorBoolean
+        public boolean points = true;
+
+        @Expose
+        @ConfigOption(name = "Czas sesji", desc = "Wyświetla na scoreboardzie czas trwania obecnej sejsi")
+        @ConfigEditorBoolean
+        public boolean sessionTimer = true;
+
+        @Expose
+        @ConfigOption(name = "Total czas", desc = "Wyświetla na scoreboardzie sumę czasu spędzonego w dng")
+        @ConfigEditorBoolean
+        public boolean totalTimer = true;
+
+        @Expose
+        @ConfigOption(name = "Bonus", desc = "Wyświetla na scoreboardzie odliczanie do końca bonusu")
+        @ConfigEditorBoolean
+        public boolean bonus = true;
+
+        @Expose
+        @ConfigOption(name = "Zbroja", desc = "Wyświetla na scoreboardzie stan zbroi")
+        @ConfigEditorBoolean
+        public boolean armor = true;
+
+        @Expose
+        @ConfigOption(name = "Umiejętności", desc = "Wyświetla na scoreboardzie ikonki i cooldown umiejętności")
+        @ConfigEditorBoolean
+        public boolean cooldowns = true;
+
+        @Expose
+        @ConfigOption(name = "Potki", desc = "Wyświetla na scoreboardzie odliczanie do końca potek")
+        @ConfigEditorBoolean
+        public boolean potions = true;
+    }
+
     // --- CHAT ---
 
-    public static class Chat {
+    public static class ChatAndSound {
         @Expose
         @ConfigOption(name = "Usuń Ogłoszenia", desc = "Usuwa ogłoszenia serwerowe oraz blokuje ich dźwięk")
         @ConfigEditorBoolean
@@ -289,6 +337,11 @@ public class SUPConfig extends Config {
         @ConfigOption(name = "Usuń Dźwięk Spawnera", desc = "Usuwa dźwięk wydawany podczas spawnowania się mobów ze spawnera")
         @ConfigEditorBoolean
         public boolean disableSpawnerSound = false;
+
+        @Expose
+        @ConfigOption(name = "Usuń Dźwięk Zbroi Harcerza", desc = "Usuwa dźwięk wydawane przez zbroję harcerza")
+        @ConfigEditorBoolean
+        public boolean disableArmorSound = false;
 
         @Expose
         @ConfigOption(name = "Usuń Informację o Kucaniu", desc = "Usuwa informację o potrzebie kucnięcia aby zniszczyć niektóre bloki")
@@ -387,6 +440,11 @@ public class SUPConfig extends Config {
         @ConfigOption(name = "Próg Zbroi", desc = "stawia procentowy próg użyć zbroi poniżej którego będzie grane ostrzeżenie")
         @ConfigEditorSlider(minValue = 1, maxValue = 100, minStep = 1)
         public int armorDurabilityThreshold = 5;
+
+        @Expose
+        @ConfigOption(name = "Ostrzeżenie o Potkach", desc = "Dodaje ostrzeżenie jeżeli kończy ci się wypita potka")
+        @ConfigEditorBoolean
+        public boolean togglePotionWarning = false;
     }
 
     // --- REMINDERS ---
@@ -696,11 +754,6 @@ public class SUPConfig extends Config {
         @ConfigOption(name = "Pozycja Mapy", desc = "Przenieś mapę dungeonu tam, gdzie ci odpowiada")
         @ConfigEditorButton(buttonText = "Zmień")
         public transient Runnable moveDungeonMap = () -> HudEditor.open(HudElement.DUNGEON_MAP);
-
-        @Expose
-        @ConfigOption(name = "Typ Mapy", desc = "Zmienia typ wyświetlanej mapy dungeonu")
-        @ConfigEditorDropdown
-        public DungeonMapType dungeonMapType = DungeonMapType.SQUARE;
 
         @Expose
         @ConfigOption(name = "Rozmiar Mapy", desc = "Zmienia skalę wyświetlania mapy dungeonu")

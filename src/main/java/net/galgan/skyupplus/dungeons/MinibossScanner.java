@@ -5,34 +5,29 @@ import net.galgan.skyupplus.config.SUPConfig;
 import net.galgan.skyupplus.util.ServerRestrictor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.player.Player;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
-// Remembers where each miniboss was first seen
 public final class MinibossScanner {
 
-    // Miniboss names are written in dark red
-    private static final int MINIBOSS_NAME_COLOR = 0xAA0000;
+    private static final int MAX_CHECK_RANGE = 88;
+    private static final int CHECK_MARGIN = 8;
+    private static final int MISSING_TICKS_TO_FORGET = 40;
 
-    // What a real player name looks like. Player entities with any other name are NPCs.
-    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
-
-    // The first place the miniboss was seen, so it stays in the same room when it wanders around
     public record MobPos(double x, double z, String name) {}
 
-    private static final Map<UUID, MobPos> HOMES = new LinkedHashMap<>();
+    private static final Map<UUID, MobPos> MINIBOSSES = new LinkedHashMap<>();
+    private static final Map<UUID, Integer> MISSING_TICKS = new HashMap<>();
 
     private MinibossScanner() {}
 
@@ -40,45 +35,79 @@ public final class MinibossScanner {
         ClientTickEvents.END_CLIENT_TICK.register(MinibossScanner::tick);
     }
 
-    public static Collection<MobPos> getHomes() {
-        return Collections.unmodifiableCollection(HOMES.values());
-    }
-
-    public static void forgetIf(Predicate<MobPos> condition) {
-        HOMES.values().removeIf(condition);
+    public static Collection<MobPos> getMinibosses() {
+        return Collections.unmodifiableCollection(MINIBOSSES.values());
     }
 
     private static void tick(Minecraft mc) {
         if (!shouldRun(mc)) {
-            HOMES.clear();
+            MINIBOSSES.clear();
+            MISSING_TICKS.clear();
             return;
         }
 
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Mob) && !isNpc(mc, entity)) {
-                continue;
-            }
+        Set<UUID> seenNow = new HashSet<>();
 
+        for (Entity entity : mc.level.entitiesForRendering()) {
             Component customName = entity.getCustomName();
             if (customName == null) {
                 continue;
             }
 
-            String bossName = minibossName(customName);
-            if (bossName.isEmpty()) {
+            String bossName = customName.getString();
+            if (MinibossData.find(bossName) == null) {
                 continue;
             }
 
             if (entity instanceof LivingEntity living && living.isDeadOrDying()) {
+                MINIBOSSES.remove(entity.getUUID());
+                MISSING_TICKS.remove(entity.getUUID());
                 continue;
             }
 
-            HOMES.putIfAbsent(entity.getUUID(), new MobPos(entity.getX(), entity.getZ(), bossName));
+            seenNow.add(entity.getUUID());
+            MINIBOSSES.put(entity.getUUID(), new MobPos(entity.getX(), entity.getZ(), bossName));
+        }
+
+        forgetMissing(mc, seenNow);
+    }
+
+    private static void forgetMissing(Minecraft mc, Set<UUID> seenNow) {
+        double playerX = mc.player.getX();
+        double playerZ = mc.player.getZ();
+        int range = checkRange(mc);
+
+        Iterator<Map.Entry<UUID, MobPos>> iterator = MINIBOSSES.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, MobPos> entry = iterator.next();
+            UUID id = entry.getKey();
+
+            if (seenNow.contains(id) || !isInRange(entry.getValue(), playerX, playerZ, range)) {
+                MISSING_TICKS.remove(id);
+                continue;
+            }
+
+            int missing = MISSING_TICKS.merge(id, 1, Integer::sum);
+            if (missing >= MISSING_TICKS_TO_FORGET) {
+                iterator.remove();
+                MISSING_TICKS.remove(id);
+            }
         }
     }
 
+    private static int checkRange(Minecraft mc) {
+        int renderDistanceBlocks = mc.options.getEffectiveRenderDistance() * 16;
+        return Math.min(MAX_CHECK_RANGE, renderDistanceBlocks - CHECK_MARGIN);
+    }
+
+    private static boolean isInRange(MobPos miniboss, double playerX, double playerZ, int range) {
+        double dx = Math.abs(miniboss.x() - playerX);
+        double dz = Math.abs(miniboss.z() - playerZ);
+        return Math.max(dx, dz) <= range;
+    }
+
     private static boolean shouldRun(Minecraft mc) {
-        if (mc.level == null) {
+        if (mc.level == null || mc.player == null) {
             return false;
         }
         if (!SignScanner.isInDungeon(mc.level)) {
@@ -88,32 +117,5 @@ public final class MinibossScanner {
             return false;
         }
         return SUPConfig.get().dungeons.dungeonMap.dungeonMapToggle;
-    }
-
-    private static boolean isNpc(Minecraft mc, Entity entity) {
-        if (!(entity instanceof Player player)) {
-            return false;
-        }
-
-        if (player == mc.player) {
-            return false;
-        }
-
-        return !PLAYER_NAME.matcher(player.getGameProfile().name()).matches();
-    }
-
-    // Keeps only the dark red part of the name, starting at its first letter:
-    // "828.0 ❤ | 🦂 Mistyczny Czyken" -> "Mistyczny Czyken"
-    private static String minibossName(Component name) {
-        StringBuilder darkRedText = new StringBuilder();
-
-        name.visit((style, text) -> {
-            if (style.getColor() != null && style.getColor().getValue() == MINIBOSS_NAME_COLOR) {
-                darkRedText.append(text);
-            }
-            return Optional.empty();
-        }, Style.EMPTY);
-
-        return darkRedText.toString().replaceFirst("^[^\\p{L}]+", "").trim();
     }
 }

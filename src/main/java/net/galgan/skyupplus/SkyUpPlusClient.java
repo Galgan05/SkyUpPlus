@@ -6,10 +6,9 @@ import net.galgan.skyupplus.dungeons.*;
 import net.galgan.skyupplus.features.*;
 import net.galgan.skyupplus.config.SUPConfig;
 import net.galgan.skyupplus.config.SUPData;
+import net.galgan.skyupplus.features.Chat;
 import net.galgan.skyupplus.features.HUD;
-import net.galgan.skyupplus.util.Commands;
-import net.galgan.skyupplus.util.Keybinds;
-import net.galgan.skyupplus.util.ServerRestrictor;
+import net.galgan.skyupplus.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +25,7 @@ public class SkyUpPlusClient implements ClientModInitializer {
 		ServerRestrictor.register();
 		Commands.register();
 		Keybinds.register();
+		SoundDebug.register();
 
 		// --- CLICKERS ---
 		LeftClicker.register();
@@ -54,6 +54,7 @@ public class SkyUpPlusClient implements ClientModInitializer {
 		MinibossScanner.register();
 		RoomContainerCounter.register();
 		DungeonMapHud.register();
+		DungeonTimer.register();
 
 		// --- LOGGER ---
 		LOGGER.info("Successfully loaded SUP!");

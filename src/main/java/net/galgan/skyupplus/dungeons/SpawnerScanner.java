@@ -17,7 +17,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Tracks which spawners are active and which are cleared, using the hologram above each spawner
 public final class SpawnerScanner {
 
     private static final String ACTIVE_PREFIX = "Pozostałe moby:";
@@ -27,7 +26,6 @@ public final class SpawnerScanner {
 
     public record SpawnerPos(int x, int z) {}
 
-    // respawnAt is only used while the spawner is cleared
     private record State(boolean active, long respawnAt) {}
 
     private static final Map<SpawnerPos, State> SPAWNERS = new HashMap<>();
@@ -38,6 +36,7 @@ public final class SpawnerScanner {
         ClientTickEvents.END_CLIENT_TICK.register(SpawnerScanner::tick);
     }
 
+    // --- SCANNING ---
     private static void tick(Minecraft mc) {
         if (!shouldRun(mc)) {
             SPAWNERS.clear();
@@ -62,7 +61,6 @@ public final class SpawnerScanner {
         return SUPConfig.get().dungeons.dungeonMap.dungeonMapToggle;
     }
 
-    // Reads every spawner hologram in render distance and returns where they are
     private static Set<SpawnerPos> scanHolograms(Minecraft mc, long now) {
         Set<SpawnerPos> visible = new HashSet<>();
 
@@ -91,7 +89,7 @@ public final class SpawnerScanner {
         return visible;
     }
 
-    // The first number after "Posiłki za:" is the seconds left. Uses the default if there's none.
+    // Assumes the first number on the hologram is the seconds left
     private static long readRespawnDelay(String hologramName) {
         Matcher matcher = NUMBER.matcher(hologramName.substring(CLEARED_PREFIX.length()));
 
@@ -102,7 +100,7 @@ public final class SpawnerScanner {
         return DEFAULT_RESPAWN_MS;
     }
 
-    // A cleared spawner that's out of sight can't update itself, so it becomes active once its timer runs out
+    // A cleared spawner out of sight gets no hologram updates, so it's set active once its timer runs out
     private static void respawnHiddenSpawners(Set<SpawnerPos> visible, long now) {
         for (Map.Entry<SpawnerPos, State> entry : SPAWNERS.entrySet()) {
             boolean hidden = !visible.contains(entry.getKey());
@@ -114,7 +112,7 @@ public final class SpawnerScanner {
         }
     }
 
-    // Every spawner seen so far, active or cleared
+    // --- GETTERS ---
     public static Set<SpawnerPos> getAll() {
         return Collections.unmodifiableSet(SPAWNERS.keySet());
     }
@@ -143,7 +141,6 @@ public final class SpawnerScanner {
         return active;
     }
 
-    // Time left until the spawner respawns, or 0 if it's active or unknown
     public static long millisUntilRespawn(SpawnerPos pos) {
         State state = SPAWNERS.get(pos);
 

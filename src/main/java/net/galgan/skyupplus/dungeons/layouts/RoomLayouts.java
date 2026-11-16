@@ -1,19 +1,14 @@
-package net.galgan.skyupplus.dungeons;
+package net.galgan.skyupplus.dungeons.layouts;
 
-import net.galgan.skyupplus.dungeons.layouts.Layouts1x1;
-import net.galgan.skyupplus.dungeons.layouts.Layouts1x2;
-import net.galgan.skyupplus.dungeons.layouts.Layouts1x3;
-import net.galgan.skyupplus.dungeons.layouts.Layouts2x2;
-import net.galgan.skyupplus.dungeons.layouts.Layouts5x5;
 import net.galgan.skyupplus.dungeons.layouts.RoomData.RoomType;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-// Looks up room doors in the layout files. Spawner and container counts come from scanning (see LearnedRooms).
 public final class RoomLayouts {
 
+    // --- LAYOUTS ---
     private static final Map<String, Map<String, RoomType>> ROOMS_BY_SIZE = Map.of(
             "1x1", Layouts1x1.ROOMS,
             "1x2", Layouts1x2.ROOMS,
@@ -22,11 +17,12 @@ public final class RoomLayouts {
             "5x5", Layouts5x5.ROOMS
     );
 
+    // --- TYPES ---
     public enum Side { BOTTOM, TOP, LEFT, RIGHT }
 
-    // A door from the sign's point of view: which wall, and which tile it's on
     public record LocalDoor(Side side, int widthTile, int lengthTile) {}
 
+    // --- LOOKUP ---
     private RoomLayouts() {}
 
     public static List<LocalDoor> doors(int width, int length, String letter) {
@@ -58,7 +54,7 @@ public final class RoomLayouts {
         return roomsOfThisSize.get(letter);
     }
 
-    // "L2" -> left wall, second tile. null if the code is broken.
+    // --- DOOR CODES ---
     private static LocalDoor parseDoor(String code, int width, int length) {
         int tile;
         try {

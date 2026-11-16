@@ -22,24 +22,25 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Finds the hidden signs that mark every room of the dungeon
 public final class SignScanner {
 
+    // --- CONSTANTS ---
     private static final String DUNGEON_DIMENSION = "minecraft:dungeon_zwykly";
     private static final String SIGN_MARKER = "<<DUNGEON_TC>>";
     private static final int SIGN_Y = 20;
 
-    // line3 is the room label, e.g. "1x2-A-3"
+    // --- RECORDS ---
     public record SignEntry(int x, int y, int z, int rotation, String line3) {}
 
-    // Keyed by position, so loading the same chunk again doesn't add duplicates
+    // --- STATE ---
     private static final Map<BlockPos, SignEntry> SIGNS = new LinkedHashMap<>();
 
-    // Goes up every time SIGNS changes, so the map only rebuilds when needed
+    // Must go up whenever SIGNS changes: DungeonGrid only rebuilds when it does
     private static int version;
 
     private static boolean wasInDungeon;
 
+    // --- SETUP ---
     private SignScanner() {}
 
     public static void register() {
@@ -63,8 +64,8 @@ public final class SignScanner {
         return ServerRestrictor.isAllowed() && SUPConfig.get().dungeons.dungeonMap.dungeonMapToggle;
     }
 
-    // Forgets the signs as soon as the player leaves the dungeon.
-    // Runs even when the map is off, so signs from an old dungeon never carry over to the next one.
+    // --- CLEARING ---
+    // Runs even when the map is off, so signs from an old dungeon never carry over to the next one
     private static void tick(Minecraft client) {
         boolean inDungeon = client.level != null && isInDungeon(client.level);
 
@@ -76,6 +77,7 @@ public final class SignScanner {
         wasInDungeon = inDungeon;
     }
 
+    // --- SCANNING ---
     private static void scanChunk(ClientLevel level, LevelChunk chunk) {
         if (!isEnabled()) {
             return;

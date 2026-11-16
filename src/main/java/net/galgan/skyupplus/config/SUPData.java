@@ -103,4 +103,7 @@ public class SUPData {
 
     @Expose public int currentDay = ZonedDateTime.now(ZoneId.of("Europe/Warsaw")).getDayOfYear();
     @Expose public boolean hasSeenDaily = false;
+
+    // --- DUNGEON ---
+    @Expose public long dungeonTotalTime = 0;
 }

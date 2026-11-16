@@ -8,22 +8,26 @@
     "ActionBarInjector",
     "BossBarAccessor",
     "CancelSound",
+    "ChatComponentAccessor",
+    "ConnectionSendMixin",
     "HideBossBar",
     "HideScoreboard",
     "HideVanillaHearts",
     "MinecraftInvoker",
+    "MoulConfigEditorMixin",
     "MouseHandlerInjector",
     "OverlayMessageHook",
-    "ResourcePackPushMixin",
-    "TitleAccessor",
-    "ConnectionSendMixin",
     "PackRepositoryMixin",
-    "MoulConfigEditorMixin"
+    "ResourcePackPushMixin",
+    "TitleAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "overwrites": {
     "requireAnnotations": true
-  }
+  },
+  "mixins": [
+    "PotionDetectionMixin"
+  ]
 }

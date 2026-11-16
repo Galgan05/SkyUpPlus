@@ -2,36 +2,45 @@ package net.galgan.skyupplus.features;
 
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.galgan.skyupplus.config.SUPConfig;
+import net.galgan.skyupplus.mixin.ChatComponentAccessor;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 
+import java.util.Iterator;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class Chat {
 
+    // --- SETUP ---
     public static void register() {
 
         ClientReceiveMessageEvents.ALLOW_GAME.register((Component message, boolean overlay) -> {
             String msg = message.getString();
 
-            if (SUPConfig.get().chat.disableAnnouncements && ANNOUNCEMENTS.contains(msg)) {
+            if (SUPConfig.get().chatAndSound.disableAnnouncements && ANNOUNCEMENTS.contains(msg)) {
                 return false;
             }
 
-            if (SUPConfig.get().chat.disableCrouchingInfo && CROUCHING.contains(msg)) {
+            if (SUPConfig.get().chatAndSound.disableCrouchingInfo && CROUCHING.contains(msg)) {
                 return false;
             }
 
-            if (SUPConfig.get().chat.disableAFKInfo && AFK.contains(msg)) {
+            if (SUPConfig.get().chatAndSound.disableAFKInfo && AFK.contains(msg)) {
                 return false;
             }
 
-            if (SUPConfig.get().chat.shortenAuctions && AUCTIONS.contains(msg)) {
-                return false;
+            if (SUPConfig.get().chatAndSound.shortenAuctions) {
+                if (AUCTIONS.contains(msg)) {
+                    return false;
+                }
+                removeOlderAuctionLines(message);
             }
 
-            if(SUPConfig.get().chat.disableForeignElementium && msg.startsWith("SkyCase » ") && msg.contains("otworzył Elementium i wygrał")) {
+            if(SUPConfig.get().chatAndSound.disableForeignElementium && msg.startsWith("SkyCase » ") && msg.contains("otworzył Elementium i wygrał")) {
                 Minecraft mc = Minecraft.getInstance();
                 LocalPlayer player = mc.player;
 
@@ -46,6 +55,67 @@ public class Chat {
         });
     }
 
+    // --- AUCTIONS ---
+    private static final Pattern AUCTION_START = Pattern.compile("^Aukcje » \\S+ wystawił .+");
+    private static final Pattern BID = Pattern.compile("^Aukcje » (\\S+) zalicytował .+");
+    private static final Pattern OWN_BID = Pattern.compile("^Aukcje » Zalicytowałeś .+");
+    private static final Pattern REFUND = Pattern.compile("^Aukcje » .+ zostało zwrócone na Twoje konto\\.$");
+    private static final Pattern TIME_LEFT = Pattern.compile("^Aukcje » Pozostało .+ do końca aukcji\\.$");
+    private static final Pattern MINIMUM_RAISE = Pattern.compile("^Aukcje » Minimalne przebicie wzrosło do .+");
+    private static final Pattern FORMATTING_CODE = Pattern.compile("§.");
+
+    private static void removeOlderAuctionLines(Component message) {
+        String group = auctionGroups(plainText(message));
+        if (group == null) {
+            return;
+        }
+
+        ChatComponentAccessor chat = (ChatComponentAccessor) Minecraft.getInstance().gui.hud.getChat();
+        Iterator<GuiMessage> lines = chat.skyupplus$getAllMessages().iterator();
+        boolean removed = false;
+
+        while (lines.hasNext()) {
+            String text = plainText(lines.next().content());
+
+            if (AUCTION_START.matcher(text).matches()) {
+                break;
+            }
+            if (group.equals(auctionGroups(text))) {
+                lines.remove();
+                removed = true;
+            }
+        }
+
+        if (removed) {
+            chat.skyupplus$refreshTrimmedMessages();
+        }
+    }
+
+    private static String auctionGroups(String text) {
+        Matcher bid = BID.matcher(text);
+        if (bid.matches()) {
+            return "bid " + bid.group(1);
+        }
+        if (OWN_BID.matcher(text).matches()) {
+            return "own bid";
+        }
+        if (REFUND.matcher(text).matches()) {
+            return "refund";
+        }
+        if (TIME_LEFT.matcher(text).matches()) {
+            return "time left";
+        }
+        if (MINIMUM_RAISE.matcher(text).matches()) {
+            return "minimum raise";
+        }
+        return null;
+    }
+
+    private static String plainText(Component component) {
+        return FORMATTING_CODE.matcher(component.getString()).replaceAll("");
+    }
+
+    // --- MESSAGES ---
     private static final Set<String> AUCTIONS = Set.of(
             "Aby zalicytować wpisz /licytuj [kwota/max].",
             "Aby wyłączyć spam wpisz /a spam.",

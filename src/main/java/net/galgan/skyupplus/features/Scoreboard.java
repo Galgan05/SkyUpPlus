@@ -2,6 +2,7 @@ package net.galgan.skyupplus.features;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.galgan.skyupplus.config.SUPConfig;
+import net.galgan.skyupplus.dungeons.DungeonTimer;
 import net.galgan.skyupplus.util.Number;
 import net.galgan.skyupplus.util.ServerRestrictor;
 import net.minecraft.client.Minecraft;
@@ -11,6 +12,7 @@ import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
+import net.minecraft.util.Util;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -20,22 +22,36 @@ import java.util.regex.Pattern;
 
 public class Scoreboard {
 
+    private enum ScoreboardType {NORMAL, DUNGEON, VANILLA}
+
     public static List<Component> body = new ArrayList<>();
 
-    private static List<String> cleanBody = new ArrayList<>();
+    private static ScoreboardType type = ScoreboardType.VANILLA;
+
     private static String sc = "-";
     private static String sp = "-";
     private static String st = "-";
     private static String bank = "-";
     private static String level = "-";
     private static String limit = "-";
-    private static String reset = "-";
+
+    private static long resetEnd = 0;
     private static String bonus = "-";
-    private static List<Component> abilities = new ArrayList<>();
+    private static String dngPoints = "-";
+    private static String sessionTime = "-";
+    private static String totalTime = "-";
+    private static List<Component> armor = new ArrayList<>();
+    private static final List<Component> abilities = new ArrayList<>();
 
-    private static boolean customScoreboard;
+    public static long timer = 0;
+    public static long topornikEnd = 0;
+    public static long komandosEnd = 0;
+    public static long knurEnd = 0;
 
-    private static final Set<Character> ABILITY_CHARS = Set.of('\uF011','\uF012','\uF013','\uF014','\uF015','\uF016','\uF017','\uF018','\uF019','\uF01A','\uF01B','\uF01C','\uF01D','\uF01E','\uF050','\uF051');
+    private static final Set<Character> ABILITY_CHARS = Set.of('','','','','','','','','','','','','','','','');
+    private static final Set<Character> ARMOR_CHARS = Set.of('','','','');
+
+    private static final String MONEY_REGEX = "[\\d ,]+(?:\\.\\d+)?";
 
     private static final DecimalFormat INT_FORMAT;
     private static final DecimalFormat DOUBLE_FORMAT;
@@ -50,162 +66,229 @@ public class Scoreboard {
     }
 
     public static void register() {
-
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            if(!ServerRestrictor.isAllowed()) return;
+            if (!ServerRestrictor.isAllowed()) return;
             if (mc.player == null) return;
 
-            cleanBody = getCustomBody(mc);
-
-            customScoreboard = false;
             bonus = "-";
-
-            for (String line : cleanBody) {
-                if (line.startsWith("Portfel")) {
-                    customScoreboard = true;
-                    sc = parseDoubleField(line, "[\\d ,]+(?:\\.\\d+)?", " SC");
-                }
-                else if (line.startsWith("Punkty")) {
-                    sp = parseIntField(line, "([\\d ]+)\\s*SP\\b", " SP");
-                }
-                else if (line.startsWith("Tokeny")) {
-                    st = parseIntField(line, "([\\d ]+)\\s*ST\\b", " ST");
-                }
-                else if (line.startsWith("Bank")) {
-                    bank = parseDoubleField(line, "[\\d ,]+(?:\\.\\d+)?", " SC");
-                }
-                else if (line.startsWith("Poziom")) {
-                    level = parseIntField(line, "Poziom:\\s*(-?[\\d ]+)", "");
-                }
-                else if (line.startsWith("Limit")) {
-                    Matcher m = Pattern.compile("([\\d, ]+/[\\d ]+)").matcher(line);
-                    if (SUPConfig.get().scoreboard.shortenNumbers) {
-                        limit = m.find() ? m.group(1).trim().replace(" ", "").replace(",", ".") : "-";
-                    } else {
-                        limit = m.find() ? m.group(1).trim().replace(",", ".") : "-";
-                    }
-                }
-                else if (line.startsWith("Reset")) {
-                    reset = parseStringField(line, "Reset limitu:\\s*(.+)");
-                }
-                else if (line.contains("BONUS")) {
-                    int timeLeft = parseTimeToSeconds(line);
-                    bonus = timeLeft > 0 ? Number.formatTimeNoSeconds(timeLeft) : "-";
-                }
-            }
-
-            if (customScoreboard) {
-                body = getCustomScoreboard();
-            } else {
-                body = getDefaultScoreboard(mc);
-            }
-
+            dngPoints = "-";
+            armor.clear();
             abilities.clear();
+            type = ScoreboardType.VANILLA;
+
+            List<Component> sidebar = readSidebar(mc);
+
+            for (Component line : sidebar) {
+                String text = line.getString().replaceAll("§.", "");
+
+                if (text.startsWith("  »") && !text.contains("BONUS")) continue;
+
+                if (isAbilityLine(text)) {
+                    abilities.add(line);
+                }
+
+                if (isArmorLine(text)) {
+                    armor.add(line);
+                }
+
+                parseLine(text);
+            }
+
+            sessionTime = Number.formatTime((int)(DungeonTimer.getSessionTime() / 1000));
+            totalTime = Number.formatTime((int)(DungeonTimer.getTotalTime() / 1000));
+
+            body = switch (type) {
+                case NORMAL -> getNormalScoreboard();
+                case DUNGEON -> getDungeonScoreboard();
+                case VANILLA -> new ArrayList<>(sidebar.subList(0, Math.min(sidebar.size(), 15)));
+            };
         });
     }
 
-    private static List<Component> getCustomScoreboard() {
+    private static void parseLine(String line) {
+        if (line.startsWith("Portfel")) {
+            type = ScoreboardType.NORMAL;
+            sc = parseDoubleField(line, MONEY_REGEX, " SC");
+        }
+        else if (line.startsWith("»") && line.endsWith(" pkt dng")) {
+            type = ScoreboardType.DUNGEON;
+            dngPoints = parseIntField(line, "([\\d ]+)\\s*pkt dng", "");
+        }
+        else if (line.startsWith("»") && line.endsWith(" SC")) {
+            sc = parseDoubleField(line, MONEY_REGEX, " SC");
+        }
+        else if (line.startsWith("Punkty")) {
+            sp = parseIntField(line, "([\\d ]+)\\s*SP\\b", " SP");
+        }
+        else if (line.startsWith("Tokeny")) {
+            st = parseIntField(line, "([\\d ]+)\\s*ST\\b", " ST");
+        }
+        else if (line.startsWith("Bank")) {
+            bank = parseDoubleField(line, MONEY_REGEX, " SC");
+        }
+        else if (line.startsWith("Poziom")) {
+            level = parseIntField(line, "Poziom:\\s*(-?[\\d ]+)", "");
+        }
+        else if (line.startsWith("Limit")) {
+            limit = parseLimit(line);
+        }
+        else if (line.startsWith("Reset")) {
+            resetEnd = syncEnd(resetEnd, line);
+        }
+        else if (line.contains("BONUS")) {
+            int timeLeft = parseTimeToSeconds(line);
+            bonus = timeLeft > 0 ? Number.formatTimeNoSeconds(timeLeft) : "-";
+        }
+    }
+
+    public static void onPotionDrunk(String name) {
+        long now = nowSeconds();
+        switch (name) {
+            case "Specjał Awanturnika" -> timer = now + 900;  // 15:00
+            case "Wywar Topornika" -> topornikEnd = now + 300;        // 5:00
+            case "Wsparcie Komandosa" -> komandosEnd = now + 150;     // 2:30
+            case "Mikstura Knura" -> knurEnd = now + 300;             // 5:00
+        }
+    }
+
+    public static long nowSeconds() {
+        return Util.getMillis() / 1000;
+    }
+
+    private static long syncEnd(long currentEnd, String line) {
+        long newEnd = nowSeconds() + parseTimeToSeconds(line);
+        int rounding = line.matches(".*\\d+\\s*s.*") ? 1 : 60;
+        return Math.abs(newEnd - currentEnd) > rounding ? newEnd : currentEnd;
+    }
+
+    public static int secondsLeft(long end) {
+        return (int) Math.max(0, end - nowSeconds());
+    }
+
+    private static boolean isAbilityLine(String line) {
+        return line.chars().anyMatch(c -> ABILITY_CHARS.contains((char) c));
+    }
+
+    private static boolean isArmorLine(String line) {
+        return line.chars().anyMatch(c -> ARMOR_CHARS.contains((char) c));
+    }
+
+    private static List<Component> getNormalScoreboard() {
         List<Component> bodyText = new ArrayList<>();
 
-        if (SUPConfig.get().scoreboard.scoreboardLines.balance) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Portfel: ").withStyle(ChatFormatting.RED))
-                    .append(Component.literal(sc).withStyle(ChatFormatting.YELLOW)));
-        }
-        if (SUPConfig.get().scoreboard.scoreboardLines.points) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Punkty: ").withStyle(ChatFormatting.RED))
-                    .append(Component.literal(sp).withStyle(ChatFormatting.YELLOW)));
-        }
-        if (SUPConfig.get().scoreboard.scoreboardLines.tokens) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Tokeny: ").withStyle(ChatFormatting.RED))
-                    .append(Component.literal(st).withStyle(ChatFormatting.YELLOW)));
-        }
-        if (SUPConfig.get().scoreboard.scoreboardLines.bank) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Bank: ").withStyle(ChatFormatting.AQUA))
-                    .append(Component.literal(bank).withStyle(ChatFormatting.YELLOW)));
-        }
-        if (SUPConfig.get().scoreboard.scoreboardLines.level) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Poziom: ").withStyle(ChatFormatting.AQUA))
-                    .append(Component.literal(level).withStyle(ChatFormatting.YELLOW)));
-        }
-        if (SUPConfig.get().scoreboard.scoreboardLines.limit) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Limit: ").withStyle(ChatFormatting.GREEN))
-                    .append(Component.literal(limit).withStyle(ChatFormatting.YELLOW)));
-        }
-        if (SUPConfig.get().scoreboard.scoreboardLines.reset) {
-            bodyText.add(Component.empty()
-                    .append(Component.literal("Reset: ").withStyle(ChatFormatting.GREEN))
-                    .append(Component.literal(reset).withStyle(ChatFormatting.YELLOW)));
-        }
-
-        if (!bonus.equals("-") && SUPConfig.get().scoreboard.scoreboardLines.bonus) {
+        if (!bonus.equals("-") && SUPConfig.get().scoreboard.scoreboardNormal.bonus) {
             bodyText.add(Component.empty()
                     .append(Component.literal("Bonus: ").withStyle(ChatFormatting.GOLD))
                     .append(Component.literal(bonus).withStyle(ChatFormatting.YELLOW)));
         }
-
-        if (abilities != null && !abilities.isEmpty() && SUPConfig.get().scoreboard.scoreboardLines.cooldowns) {
+        if (SUPConfig.get().scoreboard.scoreboardNormal.balance) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Portfel: ").withStyle(ChatFormatting.RED))
+                    .append(Component.literal(sc).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardNormal.points) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Punkty: ").withStyle(ChatFormatting.RED))
+                    .append(Component.literal(sp).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardNormal.tokens) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Tokeny: ").withStyle(ChatFormatting.RED))
+                    .append(Component.literal(st).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardNormal.bank) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Bank: ").withStyle(ChatFormatting.AQUA))
+                    .append(Component.literal(bank).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardNormal.level) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Poziom: ").withStyle(ChatFormatting.AQUA))
+                    .append(Component.literal(level).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardNormal.limit) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Limit: ").withStyle(ChatFormatting.GREEN))
+                    .append(Component.literal(limit).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardNormal.reset) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Reset: ").withStyle(ChatFormatting.GREEN))
+                    .append(Component.literal(resetEnd == 0 ? "-" : Number.formatTime(secondsLeft(resetEnd))).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (!abilities.isEmpty() && SUPConfig.get().scoreboard.scoreboardNormal.cooldowns) {
             bodyText.addAll(abilities);
         }
 
         return bodyText;
     }
 
-    private static List<String> getCustomBody(Minecraft mc) {
-        if (mc.level == null) return List.of();
+    private static List<Component> getDungeonScoreboard() {
+        List<Component> bodyText = new ArrayList<>();
 
-        net.minecraft.world.scores.Scoreboard scoreboard = mc.level.getScoreboard();
-        Objective sidebar = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
-
-        if (sidebar == null) return List.of();
-
-        List<PlayerScoreEntry> entries = new ArrayList<>(scoreboard.listPlayerScores(sidebar));
-
-        entries.sort(Comparator
-                .comparingInt(PlayerScoreEntry::value).reversed()
-                .thenComparing(PlayerScoreEntry::owner));
-
-        List<String> cleanBody = new ArrayList<>();
-
-        for (PlayerScoreEntry entry : entries) {
-            if (entry.isHidden()) continue;
-
-            PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
-            Component line = PlayerTeam.formatNameForTeam(team, entry.ownerName());
-
-            String lineString = line.getString();
-
-            if (lineString.startsWith(" §a§5")) continue;
-
-            lineString = lineString.replaceAll("§.", "");
-
-            if (lineString.startsWith("  »") && !lineString.contains("BONUS")) continue;
-
-            if (lineString.chars().anyMatch(c -> ABILITY_CHARS.contains((char) c))) {
-                abilities.add(line);
-            }
-
-            cleanBody.add(lineString);
+        if (!bonus.equals("-") && SUPConfig.get().scoreboard.scoreboardDungeon.bonus) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Bonus: ").withStyle(ChatFormatting.GOLD))
+                    .append(Component.literal(bonus).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardDungeon.balance) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Portfel: ").withStyle(ChatFormatting.RED))
+                    .append(Component.literal(sc).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardDungeon.points) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Punkty DNG: ").withStyle(ChatFormatting.RED))
+                    .append(Component.literal(dngPoints).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardDungeon.sessionTimer) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Sesja: ").withStyle(ChatFormatting.AQUA))
+                    .append(Component.literal(sessionTime).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (SUPConfig.get().scoreboard.scoreboardDungeon.sessionTimer) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Total: ").withStyle(ChatFormatting.AQUA))
+                    .append(Component.literal(totalTime).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (!armor.isEmpty() && SUPConfig.get().scoreboard.scoreboardDungeon.armor) {
+            bodyText.addAll(armor);
+        }
+        if (!abilities.isEmpty() && SUPConfig.get().scoreboard.scoreboardDungeon.cooldowns) {
+            bodyText.addAll(abilities);
+        }
+        if (secondsLeft(timer) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Awanturnik: ").withStyle(ChatFormatting.YELLOW))
+                    .append(Component.literal(Number.formatTime(secondsLeft(timer))).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (secondsLeft(topornikEnd) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Topornik: ").withStyle(ChatFormatting.GOLD))
+                    .append(Component.literal(Number.formatTime(secondsLeft(topornikEnd))).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (secondsLeft(komandosEnd) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Komandos: ").withStyle(ChatFormatting.GREEN))
+                    .append(Component.literal(Number.formatTime(secondsLeft(komandosEnd))).withStyle(ChatFormatting.YELLOW)));
+        }
+        if (secondsLeft(knurEnd) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
+            bodyText.add(Component.empty()
+                    .append(Component.literal("Knur: ").withStyle(ChatFormatting.LIGHT_PURPLE))
+                    .append(Component.literal(Number.formatTime(secondsLeft(knurEnd))).withStyle(ChatFormatting.YELLOW)));
         }
 
-        return cleanBody;
+        return bodyText;
     }
 
-    private static List<Component> getDefaultScoreboard(Minecraft mc) {
+    private static List<Component> readSidebar(Minecraft mc) {
         if (mc.level == null) return List.of();
 
         net.minecraft.world.scores.Scoreboard scoreboard = mc.level.getScoreboard();
         Objective sidebar = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
-
         if (sidebar == null) return List.of();
 
         List<PlayerScoreEntry> entries = new ArrayList<>(scoreboard.listPlayerScores(sidebar));
-
         entries.sort(Comparator
                 .comparingInt(PlayerScoreEntry::value).reversed()
                 .thenComparing(PlayerScoreEntry::owner));
@@ -214,7 +297,6 @@ public class Scoreboard {
 
         for (PlayerScoreEntry entry : entries) {
             if (entry.isHidden()) continue;
-            if (lines.size() >= 15) break;
 
             PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
             Component line = PlayerTeam.formatNameForTeam(team, entry.ownerName());
@@ -258,13 +340,15 @@ public class Scoreboard {
         return "-";
     }
 
-    private static String parseStringField(String line, String regex) {
-        Matcher m = Pattern.compile(regex).matcher(line);
-        if (m.find()) {
-            String v = m.group(1).trim();
-            return v.isEmpty() ? "-" : v;
+    private static String parseLimit(String line) {
+        Matcher m = Pattern.compile("([\\d, ]+/[\\d ]+)").matcher(line);
+        if (!m.find()) return "-";
+
+        String value = m.group(1).trim().replace(",", ".");
+        if (SUPConfig.get().scoreboard.shortenNumbers) {
+            value = value.replace(" ", "");
         }
-        return "-";
+        return value;
     }
 
     private static int parseTimeToSeconds(String line) {
