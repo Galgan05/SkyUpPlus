@@ -8,16 +8,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Chat {
 
-    // --- SETUP ---
     public static void register() {
-
         ClientReceiveMessageEvents.ALLOW_GAME.register((Component message, boolean overlay) -> {
             String msg = message.getString();
 
@@ -37,7 +37,7 @@ public class Chat {
                 if (AUCTIONS.contains(msg)) {
                     return false;
                 }
-                removeOlderAuctionLines(message);
+                removeOldLines(message);
             }
 
             if(SUPConfig.get().chatAndSound.disableForeignElementium && msg.startsWith("SkyCase » ") && msg.contains("otworzył Elementium i wygrał")) {
@@ -64,34 +64,60 @@ public class Chat {
     private static final Pattern MINIMUM_RAISE = Pattern.compile("^Aukcje » Minimalne przebicie wzrosło do .+");
     private static final Pattern FORMATTING_CODE = Pattern.compile("§.");
 
-    private static void removeOlderAuctionLines(Component message) {
-        String group = auctionGroups(plainText(message));
+
+    private static void removeOldLines(Component message) {
+        String group = auctionGroup(plainText(message));
         if (group == null) {
             return;
         }
 
         ChatComponentAccessor chat = (ChatComponentAccessor) Minecraft.getInstance().gui.hud.getChat();
-        Iterator<GuiMessage> lines = chat.skyupplus$getAllMessages().iterator();
-        boolean removed = false;
+        List<GuiMessage> messages = chat.skyupplus$getAllMessages();
+        List<Integer> toRemove = new ArrayList<>();
 
-        while (lines.hasNext()) {
-            String text = plainText(lines.next().content());
+        for (int i = 0; i < messages.size(); i++) {
+            String text = plainText(messages.get(i).content());
 
             if (AUCTION_START.matcher(text).matches()) {
                 break;
             }
-            if (group.equals(auctionGroups(text))) {
-                lines.remove();
-                removed = true;
+            if (group.equals(auctionGroup(text))) {
+                toRemove.add(i);
             }
         }
 
-        if (removed) {
-            chat.skyupplus$refreshTrimmedMessages();
+        if (toRemove.isEmpty()) {
+            return;
+        }
+
+        removeDisplayedLines(chat.skyupplus$getTrimmedMessages(), toRemove);
+
+        for (int i = toRemove.size() - 1; i >= 0; i--) {
+            messages.remove((int) toRemove.get(i));
         }
     }
 
-    private static String auctionGroups(String text) {
+    private static void removeDisplayedLines(List<GuiMessage.Line> lines, List<Integer> messageIndexes) {
+        int lastIndex = messageIndexes.getLast();
+        int messageIndex = -1;
+        Iterator<GuiMessage.Line> iterator = lines.iterator();
+
+        while (iterator.hasNext()) {
+            GuiMessage.Line line = iterator.next();
+
+            if (line.endOfEntry()) {
+                messageIndex++;
+                if (messageIndex > lastIndex) {
+                    break;
+                }
+            }
+            if (messageIndexes.contains(messageIndex)) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private static String auctionGroup(String text) {
         Matcher bid = BID.matcher(text);
         if (bid.matches()) {
             return "bid " + bid.group(1);
@@ -115,7 +141,6 @@ public class Chat {
         return FORMATTING_CODE.matcher(component.getString()).replaceAll("");
     }
 
-    // --- MESSAGES ---
     private static final Set<String> AUCTIONS = Set.of(
             "Aby zalicytować wpisz /licytuj [kwota/max].",
             "Aby wyłączyć spam wpisz /a spam.",
@@ -172,6 +197,9 @@ public class Chat {
             "                           Sprawdź naszą wiki!",
             "                               skyup.pl/wiki",
             "              Sprawdź listę dozwolonych dodatków na",
-            "                           skyup.pl/regulamin!"
+            "                           skyup.pl/regulamin!",
+            "                   Szczegółowy regulamin serwera:",
+            "                            skyup.pl/regulamin",
+            "                        Potrzebujesz pomocy?"
     );
 }
