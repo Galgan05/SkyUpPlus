@@ -106,4 +106,7 @@ public class SUPData {
 
     // --- DUNGEON ---
     @Expose public long dungeonTotalTime = 0;
+
+    // --- POPUPS ---
+    @Expose public boolean hasAcknowledgedRules = false;
 }

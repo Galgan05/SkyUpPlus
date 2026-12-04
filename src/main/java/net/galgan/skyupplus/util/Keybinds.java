@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.galgan.skyupplus.SkyUpPlusClient;
 import net.galgan.skyupplus.config.SUPConfig;
+import net.galgan.skyupplus.dungeons.SignScanner;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -34,11 +35,16 @@ public class Keybinds {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.player == null) return;
+            if (mc.level == null) return;
 
             var automation = SUPConfig.get().automation;
             boolean changed = false;
 
             while (LEFT_CLICKER.consumeClick()) {
+                if (SignScanner.isInDungeon(mc.level)) {
+                    mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w DNG jest zabronione!").withStyle(ChatFormatting.YELLOW)));
+                    return;
+                }
                 automation.leftClickerToggle = !automation.leftClickerToggle;
                 showToggle(mc, "Clicker LPM", automation.leftClickerToggle);
                 changed = true;
@@ -49,6 +55,10 @@ public class Keybinds {
                 changed = true;
             }
             while (RIGHT_CLICKER.consumeClick()) {
+                if (SignScanner.isInDungeon(mc.level)) {
+                    mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w DNG jest zabronione!").withStyle(ChatFormatting.YELLOW)));
+                    return;
+                }
                 automation.rightClickerToggle = !automation.rightClickerToggle;
                 showToggle(mc, "Clicker PPM", automation.rightClickerToggle);
                 changed = true;
@@ -83,11 +93,10 @@ public class Keybinds {
     }
 
     private static void showToggle(Minecraft mc, String name, boolean enabled) {
-        mc.player.sendOverlayMessage(sendWithLogo(
-                Component.literal(name).withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
+        mc.player.sendOverlayMessage(sendWithLogo(Component.literal(name).withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED)));
     }
 
-    private static Component sendWithLogo(Component message) {
+    public static Component sendWithLogo(Component message) {
         return Component.empty()
                 .append(Component.literal("Sky").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
                 .append(Component.literal("UP").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))

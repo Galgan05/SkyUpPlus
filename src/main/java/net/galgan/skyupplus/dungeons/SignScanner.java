@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.galgan.skyupplus.config.SUPConfig;
 import net.galgan.skyupplus.util.ServerRestrictor;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -22,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static net.galgan.skyupplus.util.Keybinds.sendWithLogo;
+
 public final class SignScanner {
 
     // --- CONSTANTS ---
@@ -35,7 +38,6 @@ public final class SignScanner {
     // --- STATE ---
     private static final Map<BlockPos, SignEntry> SIGNS = new LinkedHashMap<>();
 
-    // Must go up whenever SIGNS changes: DungeonGrid only rebuilds when it does
     private static int version;
 
     private static boolean wasInDungeon;
@@ -65,13 +67,19 @@ public final class SignScanner {
     }
 
     // --- CLEARING ---
-    // Runs even when the map is off, so signs from an old dungeon never carry over to the next one
-    private static void tick(Minecraft client) {
-        boolean inDungeon = client.level != null && isInDungeon(client.level);
+    private static void tick(Minecraft mc) {
+        boolean inDungeon = mc.level != null && isInDungeon(mc.level);
 
         if (wasInDungeon && !inDungeon) {
             SIGNS.clear();
             version++;
+        }
+
+        if (inDungeon && (SUPConfig.get().automation.leftClickerToggle || SUPConfig.get().automation.rightClickerToggle)) {
+            SUPConfig.get().automation.leftClickerToggle = false;
+            SUPConfig.get().automation.rightClickerToggle = false;
+
+            mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w DNG jest zabronione!").withStyle(ChatFormatting.YELLOW)));
         }
 
         wasInDungeon = inDungeon;

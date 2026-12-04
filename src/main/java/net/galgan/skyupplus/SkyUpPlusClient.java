@@ -25,7 +25,7 @@ public class SkyUpPlusClient implements ClientModInitializer {
 		ServerRestrictor.register();
 		Commands.register();
 		Keybinds.register();
-		SoundDebug.register();
+		Popups.register();
 
 		// --- CLICKERS ---
 		LeftClicker.register();
