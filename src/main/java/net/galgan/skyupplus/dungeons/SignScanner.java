@@ -75,13 +75,6 @@ public final class SignScanner {
             version++;
         }
 
-        if (inDungeon && (SUPConfig.get().automation.leftClickerToggle || SUPConfig.get().automation.rightClickerToggle)) {
-            SUPConfig.get().automation.leftClickerToggle = false;
-            SUPConfig.get().automation.rightClickerToggle = false;
-
-            mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w DNG jest zabronione!").withStyle(ChatFormatting.YELLOW)));
-        }
-
         wasInDungeon = inDungeon;
     }
 

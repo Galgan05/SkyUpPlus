@@ -1,6 +1,7 @@
 package net.galgan.skyupplus.features;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.galgan.skyupplus.config.SUPConfig;
 import net.galgan.skyupplus.dungeons.DungeonTimer;
 import net.galgan.skyupplus.util.Number;
@@ -40,10 +41,10 @@ public class Scoreboard {
     private static String dngPoints = "-";
     private static String sessionTime = "-";
     private static String totalTime = "-";
-    private static List<Component> armor = new ArrayList<>();
+    private static final List<Component> armor = new ArrayList<>();
     private static final List<Component> abilities = new ArrayList<>();
 
-    public static long timer = 0;
+    public static long awanturnikEnd = 0;
     public static long topornikEnd = 0;
     public static long komandosEnd = 0;
     public static long knurEnd = 0;
@@ -103,6 +104,19 @@ public class Scoreboard {
                 case VANILLA -> new ArrayList<>(sidebar.subList(0, Math.min(sidebar.size(), 15)));
             };
         });
+
+        ClientReceiveMessageEvents.ALLOW_GAME.register((Component message, boolean overlay) -> {
+            String msg = message.getString();
+
+            if (msg.startsWith("Dungeon » Pokonały")) {
+                awanturnikEnd = 0;
+                topornikEnd = 0;
+                komandosEnd = 0;
+                knurEnd = 0;
+            }
+
+            return true;
+        });
     }
 
     private static void parseLine(String line) {
@@ -144,10 +158,10 @@ public class Scoreboard {
     public static void onPotionDrunk(String name) {
         long now = nowSeconds();
         switch (name) {
-            case "Specjał Awanturnika" -> timer = now + 900;  // 15:00
-            case "Wywar Topornika" -> topornikEnd = now + 300;        // 5:00
-            case "Wsparcie Komandosa" -> komandosEnd = now + 150;     // 2:30
-            case "Mikstura Knura" -> knurEnd = now + 300;             // 5:00
+            case "Specjał Awanturnika" -> awanturnikEnd = now + 900;
+            case "Wywar Topornika" -> topornikEnd = now + 300;
+            case "Wsparcie Komandosa" -> komandosEnd = now + 150;
+            case "Mikstura Knura" -> knurEnd = now + 300;
         }
     }
 
@@ -257,10 +271,10 @@ public class Scoreboard {
         if (!abilities.isEmpty() && SUPConfig.get().scoreboard.scoreboardDungeon.cooldowns) {
             bodyText.addAll(abilities);
         }
-        if (secondsLeft(timer) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
+        if (secondsLeft(awanturnikEnd) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
             bodyText.add(Component.empty()
                     .append(Component.literal("Awanturnik: ").withStyle(ChatFormatting.YELLOW))
-                    .append(Component.literal(Number.formatTime(secondsLeft(timer))).withStyle(ChatFormatting.YELLOW)));
+                    .append(Component.literal(Number.formatTime(secondsLeft(awanturnikEnd))).withStyle(ChatFormatting.YELLOW)));
         }
         if (secondsLeft(topornikEnd) > 0 && SUPConfig.get().scoreboard.scoreboardDungeon.potions) {
             bodyText.add(Component.empty()

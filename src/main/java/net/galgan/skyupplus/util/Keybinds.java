@@ -9,6 +9,7 @@ import net.galgan.skyupplus.dungeons.SignScanner;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -40,9 +41,16 @@ public class Keybinds {
             var automation = SUPConfig.get().automation;
             boolean changed = false;
 
+            if (isInRestrictedArea(mc.level) && (SUPConfig.get().automation.leftClickerToggle || SUPConfig.get().automation.rightClickerToggle)) {
+                SUPConfig.get().automation.leftClickerToggle = false;
+                SUPConfig.get().automation.rightClickerToggle = false;
+
+                mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w tym miejscu jest zabronione!").withStyle(ChatFormatting.YELLOW)));
+            }
+
             while (LEFT_CLICKER.consumeClick()) {
-                if (SignScanner.isInDungeon(mc.level)) {
-                    mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w DNG jest zabronione!").withStyle(ChatFormatting.YELLOW)));
+                if (isInRestrictedArea(mc.level)) {
+                    mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w tym miejscu jest zabronione!").withStyle(ChatFormatting.YELLOW)));
                     return;
                 }
                 automation.leftClickerToggle = !automation.leftClickerToggle;
@@ -55,8 +63,8 @@ public class Keybinds {
                 changed = true;
             }
             while (RIGHT_CLICKER.consumeClick()) {
-                if (SignScanner.isInDungeon(mc.level)) {
-                    mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w DNG jest zabronione!").withStyle(ChatFormatting.YELLOW)));
+                if (isInRestrictedArea(mc.level)) {
+                    mc.player.sendOverlayMessage(sendWithLogo(Component.literal("Używanie clickera w tym miejscu jest zabronione!").withStyle(ChatFormatting.YELLOW)));
                     return;
                 }
                 automation.rightClickerToggle = !automation.rightClickerToggle;
@@ -103,5 +111,9 @@ public class Keybinds {
                 .append(Component.literal("+ ").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD))
                 .append(Component.literal("» ").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.BOLD))
                 .append(message);
+    }
+
+    private static boolean isInRestrictedArea(ClientLevel level) {
+        return level.dimension().identifier().toString().contains("dungeon");
     }
 }
